@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>خريطة حفر الباطن - النمط العادي</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #000;
+      font-family: "TheSansArabic", sans-serif;
+    }
+    #map {
+      height: 100%;
+      width: 100%;
+    }
+    .leaflet-popup-content {
+      text-align: center;
+      direction: rtl;
+      font-size: 14px;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="map"></div>
+
+  <script>
+    // === Initialize map centered on Hafar Al-Batin ===
+    const map = L.map("map", {
+      center: [28.4322, 45.9708], // 🏙️ City center
+      zoom: 10,
+      minZoom: 2,
+      maxZoom: 22,
+      zoomControl: true,
+    });
+
+    // === ✅ ESRI World Street Map (Normal beige Arabic map) ===
+    const esriStreet = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 19,
+        minZoom: 2,
+        attribution:
+          "Tiles © Esri — Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom",
+      }
+    ).addTo(map);
+
+    // === Optional Label Layer (Arabic names appear automatically) ===
+    // No need for additional label layer — ESRI World Street Map includes labels
+
+    // === Marker handling ===
+    let markers = [];
+    let selectedMarker = null;
+
+    // --- Receive data from Grafana ---
+    window.addEventListener("message", (event) => {
+      if (!event.data || event.data.type !== "habData") return;
+
+      // Remove old markers
+      markers.forEach((m) => map.removeLayer(m));
+      markers = [];
+
+      const regionData = event.data.data || [];
+      if (!regionData.length) return;
+
+      // Add new markers
+      regionData.forEach((r) => {
+        const marker = L.circleMarker([r.lat, r.long], {
+          radius: 8,
+          color: "#1E90FF", // same blue as screenshot
+          fillColor: "#1E90FF",
+          fillOpacity: 0.8,
+          weight: 1.5,
+        })
+          .addTo(map)
+          .bindPopup(`<b>${decodeURIComponent(r.name)}</b>`)
+          .on("click", () => {
+            if (selectedMarker) {
+              selectedMarker.setStyle({
+                color: "#1E90FF",
+                fillColor: "#1E90FF",
+                radius: 8,
+              });
+            }
+
+            marker.setStyle({
+              color: "#ffff00",
+              fillColor: "#ffff00",
+              radius: 11,
+            });
+            selectedMarker = marker;
+
+            // Send selection to Grafana
+            window.parent.postMessage(
+              {
+                type: "mapClick",
+                region: decodeURIComponent(r.name),
+              },
+              "*"
+            );
+          });
+
+        markers.push(marker);
+      });
+
+      // Auto zoom to markers
+      if (regionData.length > 1) {
+        const bounds = L.latLngBounds(regionData.map((r) => [r.lat, r.long]));
+        map.fitBounds(bounds, { padding: [40, 40] });
+      }
+    });
+  </script>
+</body>
+</html>
